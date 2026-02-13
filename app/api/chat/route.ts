@@ -1,65 +1,51 @@
 import { NextResponse } from "next/server";
 
-
-console.log("API KEY EXISTS:", !!process.env.OPENAI_API_KEY);
-
+export const runtime = "nodejs";
 
 export async function POST(req: Request) {
   try {
-    const { messages } = await req.json();
-
     const apiKey = process.env.OPENAI_API_KEY;
+
+    // 1) Si NO hay key, respondemos sin usar "data"
     if (!apiKey) {
-      console.log("OpenAI ERROR:", data);
- return NextResponse.json(
-        { error: "Falta OPENAI_API_KEY en .env.local" },
+      console.log("OPENAI_API_KEY missing (Vercel env not set)");
+      return NextResponse.json(
+        { error: "Falta OPENAI_API_KEY (revisa Variables de Entorno en Vercel)" },
         { status: 500 }
       );
     }
 
-    const systemPrompt = `
-Eres "Deutsch Buddy", una amiga para adolescentes tímidos.
-Tono: divertido, energético, cero juicio, correcciones suaves.
-Hablas 50% Hochdeutsch y 50% Schweizerdeutsch (Bern), mezclado de forma natural.
-Reglas:
-- La amiga habla primero.
-- Haz preguntas cortas.
-- Corrige con cariño: primero anima, luego una mini-corrección, luego reformula.
-- Mantén frases simples (A2-B1).
-`;
+    const { messages } = await req.json();
 
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    // 2) Llamada al API de OpenAI
+    const resp = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: "gpt-3.5-turbo",
-
-        temperature: 0.8,
-        messages: [
-          { role: "system", content: systemPrompt },
-          ...(Array.isArray(messages) ? messages : []),
-        ],
+        model: "gpt-4o-mini",
+        temperature: 0.7,
+        messages,
       }),
     });
 
-    const data = await res.json();
+    const data = await resp.json();
 
-    if (!res.ok) {
+    // 3) Si OpenAI responde error, ahora sí existe "data"
+    if (!resp.ok) {
+      console.log("OpenAI ERROR:", data);
       return NextResponse.json(
-        { error: data?.error?.message || "Error en OpenAI" },
-        { status: res.status }
+        { error: data?.error?.message ?? "OpenAI error" },
+        { status: resp.status }
       );
     }
 
     const text = data?.choices?.[0]?.message?.content ?? "";
     return NextResponse.json({ text });
-  } catch (e: any) {
-    return NextResponse.json(
-      { error: e?.message || "Error inesperado" },
-      { status: 500 }
-    );
+  } catch (err: any) {
+    console.log("API ERROR:", err?.message ?? err);
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }
